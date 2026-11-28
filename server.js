@@ -3,6 +3,8 @@
 //   ANTHROPIC_API_KEY : AIのAPIキー（サーバー側だけに置く）
 //   APP_PASSWORD      : このページを使うための合言葉（他人に使われてAPI料金がかかるのを防ぐ）
 //   MODEL             : 使うモデル名（省略時は claude-haiku-5-5）
+//   OPENAI_API_KEY    : 高感度モードの音声認識に使うAPIキー（なければ高感度モードは使えない）
+//   STT_MODEL         : 音声認識のモデル名（省略時は gpt-transcribe）
 
 const express = require("express");
 const http = require("http");
@@ -13,11 +15,15 @@ const PORT = process.env.PORT || 3000;
 const API_KEY = process.env.ANTHROPIC_API_KEY;
 const APP_PASSWORD = process.env.APP_PASSWORD || "";
 const MODEL = process.env.MODEL || "claude-haiku-5-5";
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+const STT_MODEL = process.env.STT_MODEL || "gpt-transcribe";
 
 const HISTORY_MS = 3 * 60 * 1000; // 直近3分の授業内容を文脈として使う
-const MIN_ASK_INTERVAL_MS = 4000; // 連続でAIを呼びすぎないための間隔
+const MIN_ASK_INTERVAL_MS = 4000; // 自動判定でAIを呼びすぎないための間隔（手動ボタンには適用しない）
+const MAX_AUDIO_BYTES = 2 * 1024 * 1024; // 1回に送れる音声は2MBまで（16kHzモノラルで約60秒）
 
 if (!API_KEY) console.warn("⚠ ANTHROPIC_API_KEY が設定されていません");
+if (!OPENAI_API_KEY) console.warn("⚠ OPENAI_API_KEY がないため、高感度モードは使えません");
 if (!APP_PASSWORD) console.warn("⚠ APP_PASSWORD が設定されていません（誰でも使える状態です）");
 
 const app = express();
@@ -117,11 +123,49 @@ async function askAI({ history, utterance, image, textbook }) {
   return JSON.parse(match[0]);
 }
 
+// ---------- 高感度モードの音声認識 ----------
+// 無音のときに音声認識AIが出しがちな「ありもしない文」を捨てる
+const HALLUCINATIONS = /^(ご視聴ありがとうございました|ご清聴ありがとうございました|チャンネル登録|字幕|おやすみなさい|はい[。、]?$|うん[。、]?$|。+$)/;
+
+async function sendTranscription(wav, withHints) {
+  const form = new FormData();
+  form.append("file", new Blob([wav], { type: "audio/wav" }), "speech.wav");
+  form.append("model", STT_MODEL);
+  if (withHints) {
+    form.append("language", "ja");
+    form.append("prompt", "学校の授業で、先生が生徒に向けて日本語で話している音声です。");
+  }
+  return fetch("https://api.openai.com/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${OPENAI_API_KEY}` },
+    body: form,
+  });
+}
+
+async function transcribeAudio(wav) {
+  let res = await sendTranscription(wav, true);
+  // モデルによっては language や prompt を受け付けないので、その場合は付けずにやり直す
+  if (res.status === 400) res = await sendTranscription(wav, false);
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`音声認識エラー ${res.status}: ${text.slice(0, 200)}`);
+  }
+  const data = await res.json();
+  const text = (data.text || "").trim();
+  if (text.length < 2 || HALLUCINATIONS.test(text)) return "";
+  return text;
+}
+
 io.on("connection", (socket) => {
+  // 使える機能をブラウザに伝える
+  socket.emit("config", { highSensitivity: Boolean(OPENAI_API_KEY) });
+
   // 文字起こしはこの接続のメモリ上だけに置き、切断したら消える（保存しない）
   let transcript = []; // { t: 時刻, text: 発言 }
   let lastAsk = 0;
   let busy = false;
+  let queue = Promise.resolve(); // 手動の質問は順番待ちさせて、必ず処理する
+  let audioInFlight = 0;
   let textbookPages = []; // 書き起こした教科書の文章（ブラウザ側にも保存されていて、接続時に送られてくる）
   let textbookBusy = false;
 
@@ -162,14 +206,31 @@ io.on("connection", (socket) => {
     transcript.push({ t: Date.now(), text: text.trim().slice(0, 500) });
   });
 
-  socket.on("ask", async ({ utterance, image, manual }) => {
-    if (typeof utterance !== "string" || !utterance.trim()) return;
-    const now = Date.now();
-    if (busy || now - lastAsk < MIN_ASK_INTERVAL_MS) return;
-    busy = true;
-    lastAsk = now;
-    socket.emit("status", "考え中…");
+  // 高感度モード:ブラウザで区切った音声を受け取って文字にする
+  socket.on("audio", async ({ wav }, reply) => {
+    const ack = typeof reply === "function" ? reply : () => {};
+    if (!OPENAI_API_KEY) return ack({ error: "高感度モードの設定がありません" });
+    if (typeof wav !== "string") return ack({ error: "音声がありません" });
+    const buf = Buffer.from(wav, "base64");
+    if (buf.length > MAX_AUDIO_BYTES) return ack({ error: "音声が長すぎます" });
+    if (audioInFlight >= 3) return ack({ error: "音声認識が混み合っています" });
 
+    audioInFlight++;
+    try {
+      const text = await transcribeAudio(buf);
+      if (text) transcript.push({ t: Date.now(), text: text.slice(0, 500) });
+      ack({ text });
+    } catch (err) {
+      console.error(err.message);
+      ack({ error: err.message });
+    } finally {
+      audioInFlight--; // 音声データはここで参照が切れて、保存されない
+    }
+  });
+
+  async function runAsk({ utterance, image, manual }) {
+    busy = true;
+    lastAsk = Date.now();
     try {
       const result = await askAI({
         history: recentHistory(),
@@ -183,16 +244,30 @@ io.on("connection", (socket) => {
           question: result.question || utterance,
           answer: result.answer || "（答えを作れませんでした）",
           confidence: result.confidence || "低",
-          time: new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }),
+          manual: Boolean(manual),
         });
+        return { shown: true };
       }
-      socket.emit("status", "聞き取り中");
-    } catch (err) {
-      console.error(err.message);
-      socket.emit("status", "エラー: " + err.message);
+      return { shown: false };
     } finally {
       busy = false; // 写真はここで参照が切れて、どこにも保存されない
     }
+  }
+
+  socket.on("ask", (payload, reply) => {
+    const ack = typeof reply === "function" ? reply : () => {};
+    const { utterance, image, manual } = payload || {};
+    if (typeof utterance !== "string" || !utterance.trim()) return ack({ error: "発言がありません" });
+
+    // 自動判定のときは、混んでいたら見送る（手動ボタンは見送らない）
+    if (!manual && (busy || Date.now() - lastAsk < MIN_ASK_INTERVAL_MS)) return ack({ skipped: true });
+
+    queue = queue
+      .then(() => runAsk({ utterance, image, manual }))
+      .then(ack, (err) => {
+        console.error(err.message);
+        ack({ error: err.message });
+      });
   });
 
   socket.on("clear", () => {
