@@ -9,11 +9,12 @@
     --bg: #101418; --panel: #1a2027; --line: #2a333d;
     --text: #e8edf2; --sub: #8a96a3; --accent: #4fd1a5; --warn: #f0b44c; --bad: #ef6b6b;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
-    display: flex; flex-direction: column; min-height: 100vh;
+    min-height: 100vh;
+    padding-bottom: calc(110px + env(safe-area-inset-bottom)); /* 下の大きいボタンの分 */
   }
   header {
     display: flex; align-items: center; gap: 10px; padding: 10px 14px;
@@ -24,15 +25,19 @@
   #dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sub); }
   #dot.on { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
 
-  main { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  main { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 
-  #current {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
-    padding: 16px; min-height: 140px;
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px;
+    display: flex; flex-direction: column; gap: 10px;
   }
-  #current .q { font-size: 14px; color: var(--sub); margin-bottom: 8px; }
+  .panel h2 { font-size: 14px; margin: 0; display: flex; justify-content: space-between; align-items: center; }
+  .panel h2 span { color: var(--sub); font-weight: 400; font-size: 12px; }
+
+  #current { padding: 16px; min-height: 140px; }
+  #current .q { font-size: 14px; color: var(--sub); }
   #current .a { font-size: 26px; font-weight: 700; line-height: 1.4; }
-  #current .meta { margin-top: 10px; font-size: 12px; color: var(--sub); }
+  #current .meta { font-size: 12px; color: var(--sub); }
   .conf-高 { color: var(--accent); } .conf-中 { color: var(--warn); } .conf-低 { color: var(--bad); }
 
   #live {
@@ -42,19 +47,38 @@
 
   .row { display: flex; gap: 10px; }
   button {
-    flex: 1; padding: 14px; font-size: 15px; font-weight: 600;
+    flex: 1; padding: 12px; font-size: 15px; font-weight: 600;
     border: 1px solid var(--line); border-radius: 12px;
     background: var(--panel); color: var(--text);
   }
   button.primary { background: var(--accent); color: #062018; border-color: var(--accent); }
   button:disabled { opacity: .4; }
 
+  /* モード切り替え */
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; font-size: 13px; padding: 10px; background: transparent; color: var(--sub); }
+  .seg button.sel { background: var(--accent); color: #062018; }
+
+  /* 音量メーター */
+  #meterWrap { display: flex; flex-direction: column; gap: 6px; }
+  #meter {
+    position: relative; height: 22px; border-radius: 6px; background: var(--bg);
+    border: 1px solid var(--line); overflow: hidden;
+  }
+  #meterBar { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--sub); transition: width .08s; }
+  #meterBar.voice { background: var(--accent); }
+  #meterThr { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--warn); }
+  #meterInfo { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); }
+  label.slider { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--sub); }
+  label.slider input { flex: 1; accent-color: var(--accent); }
+  label.slider b { color: var(--text); min-width: 48px; text-align: right; font-weight: 600; }
+  .hint { font-size: 12px; color: var(--sub); line-height: 1.5; }
+
   #cam { display: flex; gap: 10px; align-items: center; }
   video {
     width: 120px; height: 68px; object-fit: cover; border-radius: 8px;
-    background: #000; border: 1px solid var(--line);
+    background: #000; border: 1px solid var(--line); flex: none;
   }
-  #cam small { color: var(--sub); font-size: 12px; line-height: 1.5; }
 
   #history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   #history li {
@@ -63,12 +87,6 @@
   }
   #history li .q { color: var(--sub); font-size: 12px; }
 
-  #textbook {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
-    padding: 12px; display: flex; flex-direction: column; gap: 10px;
-  }
-  #textbook h2 { font-size: 14px; margin: 0; display: flex; justify-content: space-between; }
-  #textbook h2 span { color: var(--sub); font-weight: 400; }
   #tbFile { display: none; }
   label.btn {
     display: block; text-align: center; padding: 12px; font-size: 15px; font-weight: 600;
@@ -83,8 +101,40 @@
   #tbList li button { flex: 0; padding: 4px 10px; font-size: 12px; border-radius: 8px; }
   #tbStatus { font-size: 12px; color: var(--sub); min-height: 1em; }
 
+  /* 画面下の大きい「答えを見る」ボタン */
+  #askBar {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, var(--bg) 30%);
+  }
+  #askBtn {
+    width: 100%; height: 78px; font-size: 22px; border-radius: 18px;
+    background: var(--accent); color: #062018; border: 0;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    box-shadow: 0 6px 24px rgba(79, 209, 165, .25);
+    touch-action: manipulation; user-select: none;
+  }
+  #askBtn:active { transform: scale(.98); }
+  #askBtn.busy { background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: none; }
+  #askBtn:disabled { opacity: .35; }
+  .spin {
+    width: 20px; height: 20px; border-radius: 50%;
+    border: 3px solid var(--sub); border-top-color: var(--accent);
+    animation: spin .8s linear infinite; display: none;
+  }
+  #askBtn.busy .spin { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #toast {
+    position: fixed; left: 50%; bottom: calc(110px + env(safe-area-inset-bottom));
+    transform: translateX(-50%); background: #000c; color: var(--text);
+    padding: 10px 16px; border-radius: 10px; font-size: 14px;
+    opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90%; text-align: center;
+  }
+  #toast.show { opacity: 1; }
+
   #login {
-    position: fixed; inset: 0; background: var(--bg);
+    position: fixed; inset: 0; background: var(--bg); z-index: 10;
     display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 30px;
   }
   #login input {
@@ -110,24 +160,52 @@
 </header>
 
 <main>
-  <section id="current">
+  <section id="current" class="panel">
     <div class="q">先生の質問がここに出ます</div>
     <div class="a">—</div>
   </section>
 
   <div id="live"></div>
 
-  <div class="row">
-    <button class="primary" id="startBtn">聞き取り開始</button>
-    <button id="askBtn" disabled>今の質問に答えて</button>
-  </div>
+  <button class="primary" id="startBtn">聞き取り開始</button>
 
-  <div id="cam">
-    <video id="video" playsinline muted></video>
-    <small>カメラは黒板だけに向けてください。<br>写真は答えを作るときだけ送り、保存しません。</small>
-  </div>
+  <!-- マイク -->
+  <section class="panel">
+    <h2>マイク <span id="pending"></span></h2>
+    <div class="seg" id="modeSeg">
+      <button data-mode="high">高感度（増幅あり）</button>
+      <button data-mode="device">節約（端末の認識）</button>
+    </div>
 
-  <section id="textbook">
+    <div id="highSettings">
+      <div id="meterWrap">
+        <div id="meter"><div id="meterBar"></div><div id="meterThr"></div></div>
+        <div id="meterInfo"><span id="meterDb">-- dB</span><span id="voiceState">待機中</span></div>
+      </div>
+      <label class="slider">増幅 <input type="range" id="gainRange" min="1" max="12" step="0.5" value="4"><b id="gainVal">4倍</b></label>
+      <label class="slider">反応する大きさ <input type="range" id="thrRange" min="-65" max="-15" step="1" value="-42"><b id="thrVal">-42dB</b></label>
+      <div class="hint">
+        先生が話しているとき、メーターが<b style="color:var(--warn)">黄色の線</b>を超えて緑になればOKです。<br>
+        届かないときは「増幅」を上げ、静かなのに反応するときは「反応する大きさ」を右に動かします。
+      </div>
+    </div>
+
+    <div id="deviceSettings" class="hint" style="display:none">
+      Chromeの音声認識を使います（無料）。音量の調整やメーターは使えません。声が届きにくいときは高感度モードにしてください。
+    </div>
+  </section>
+
+  <!-- カメラ -->
+  <section class="panel">
+    <h2>黒板カメラ</h2>
+    <div id="cam">
+      <video id="video" playsinline muted></video>
+      <div class="hint">カメラは黒板だけに向けてください。写真は答えを作るときだけ送り、保存しません。</div>
+    </div>
+  </section>
+
+  <!-- 教科書 -->
+  <section class="panel">
     <h2>教科書 <span id="tbCount">0ページ</span></h2>
     <label class="btn" for="tbFile">📖 教科書を撮る</label>
     <input id="tbFile" type="file" accept="image/*" capture="environment" multiple>
@@ -143,43 +221,82 @@
   <ul id="history"></ul>
 </main>
 
+<div id="toast"></div>
+
+<div id="askBar">
+  <button id="askBtn" disabled><div class="spin"></div><span id="askLabel">答えを見る</span></button>
+</div>
+
 <script src="/socket.io/socket.io.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
   let socket = null;
-  let recognition = null;
   let listening = false;
+  let highAvailable = false;
+  let mode = load("classAssistMode", "high");
   let lastUtterances = []; // 手動ボタン用に直近の発言を保持
+  let interimText = "";    // 節約モードで、まだ確定していない言葉
+  let asking = false;
+  let wakeLock = null;
 
-  // ---------- 合言葉 ----------
-  function savedPassword() {
-    try { return localStorage.getItem("classAssistPw") || ""; } catch { return ""; }
+  // ---------- 小物 ----------
+  function load(key, fallback) {
+    try { const v = localStorage.getItem(key); return v === null ? fallback : v; } catch { return fallback; }
   }
-  function savePassword(pw) {
-    try { localStorage.setItem("classAssistPw", pw); } catch {}
+  function save(key, value) {
+    try { localStorage.setItem(key, value); } catch {}
   }
+  let toastTimer = null;
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2500);
+  }
+  function setStatus(s) { $("status").textContent = s; }
+  const nowTime = () => new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
 
+  // ---------- 接続 ----------
   function connect(pw) {
     socket = io({ auth: { password: pw } });
     socket.on("connect", () => {
-      savePassword(pw);
+      save("classAssistPw", pw);
       $("login").style.display = "none";
-      socket.emit("setTextbook", { pages: textbookPages }); // 保存してある教科書をサーバーに渡す
+      socket.emit("setTextbook", { pages: textbookPages });
     });
     socket.on("connect_error", (err) => {
       $("loginErr").textContent = err.message || "接続できませんでした";
       socket.disconnect();
     });
-    socket.on("status", (s) => { $("status").textContent = s; });
+    socket.on("disconnect", () => setStatus("接続が切れました（自動で再接続します）"));
+    socket.on("config", (cfg) => {
+      highAvailable = Boolean(cfg.highSensitivity);
+      if (!highAvailable && mode === "high") setMode("device", true);
+      renderMode();
+    });
     socket.on("answer", showAnswer);
   }
 
-  $("pw").value = savedPassword();
-  $("loginBtn").onclick = () => {
-    $("loginErr").textContent = "";
-    connect($("pw").value);
-  };
+  $("pw").value = load("classAssistPw", "");
+  $("loginBtn").onclick = () => { $("loginErr").textContent = ""; connect($("pw").value); };
+
+  // ---------- モード切り替え ----------
+  function setMode(m, silent) {
+    if (listening) { toast("聞き取りを停止してから切り替えてください"); return; }
+    if (m === "high" && !highAvailable) { if (!silent) toast("サーバーに高感度モードの設定がありません"); m = "device"; }
+    mode = m;
+    save("classAssistMode", m);
+    renderMode();
+  }
+  function renderMode() {
+    document.querySelectorAll("#modeSeg button").forEach((b) => b.classList.toggle("sel", b.dataset.mode === mode));
+    $("highSettings").style.display = mode === "high" ? "" : "none";
+    $("deviceSettings").style.display = mode === "device" ? "" : "none";
+  }
+  document.querySelectorAll("#modeSeg button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+  renderMode();
 
   // ---------- カメラ（黒板） ----------
   const video = $("video");
@@ -191,12 +308,10 @@
       });
       video.srcObject = stream;
       await video.play();
-    } catch (e) {
-      $("status").textContent = "カメラを使えません（写真なしで動きます）";
+    } catch {
+      toast("カメラを使えません（写真なしで動きます）");
     }
   }
-
-  // 黒板の写真を撮って、送れる大きさ（横1280px）のJPEGにする
   function captureBoard() {
     if (!video.videoWidth) return null;
     const scale = Math.min(1, 1280 / video.videoWidth);
@@ -207,70 +322,252 @@
     return canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
   }
 
-  // ---------- 質問っぽい発言かを判定（AIを呼ぶ回数を減らすための下ごしらえ） ----------
+  // ---------- 発言を受け取ったときの共通処理 ----------
   const QUESTION_PATTERN =
     /(ですか|ますか|でしょう|か[？?]?$|は[？?]$|[？?]$|なに|何|どう|どれ|どこ|いつ|だれ|誰|いくつ|いくら|なぜ|答え|わかる人|分かる人|わかりますか|分かりますか|言える人|さん[、,]|くん[、,]|君[、,])/;
-  const looksLikeQuestion = (text) => QUESTION_PATTERN.test(text);
 
-  // ---------- 音声認識 ----------
-  function startListening() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      $("status").textContent = "このブラウザは音声認識に対応していません（Chromeを使ってください）";
-      return;
+  function handleFinalText(text, fromServer) {
+    if (!text) return;
+    if (!fromServer) socket.emit("utterance", { text }); // 高感度モードはサーバー側で記録済み
+    lastUtterances.push(text);
+    if (lastUtterances.length > 3) lastUtterances.shift();
+    $("live").textContent = "📝 " + text;
+    if (QUESTION_PATTERN.test(text) && !asking) {
+      socket.emit("ask", { utterance: text, image: captureBoard(), manual: false });
     }
+  }
+
+  // =====================================================================
+  // 高感度モード:マイクの音を増幅し、声の区切りごとにサーバーで文字にする
+  // =====================================================================
+  const TARGET_RATE = 16000;   // 音声認識に送るサンプリング周波数
+  const PREROLL_SEC = 0.4;     // 声が始まる少し前から録っておく
+  const END_SILENCE_MS = 800;  // この長さ静かだったら、ひと区切りとみなす
+  const MAX_SEG_SEC = 15;      // 1区切りの最大の長さ
+  const MIN_SEG_SEC = 0.5;     // これより短い音は捨てる
+
+  const hi = {
+    ctx: null, stream: null, gain: null, analyser: null, proc: null,
+    preroll: [], prerollLen: 0, seg: null, segLen: 0, silenceMs: 0, loudCount: 0,
+    pending: 0, waiters: [],
+  };
+
+  $("gainRange").oninput = (e) => {
+    $("gainVal").textContent = e.target.value + "倍";
+    if (hi.gain) hi.gain.gain.value = Number(e.target.value);
+    save("classAssistGain", e.target.value);
+  };
+  $("thrRange").oninput = (e) => {
+    $("thrVal").textContent = e.target.value + "dB";
+    renderThreshold();
+    save("classAssistThr", e.target.value);
+  };
+  $("gainRange").value = load("classAssistGain", "4");
+  $("thrRange").value = load("classAssistThr", "-42");
+  $("gainRange").oninput({ target: $("gainRange") });
+  $("thrRange").oninput({ target: $("thrRange") });
+
+  // メーターは -70dB〜0dB を 0〜100% で表示
+  const dbToPct = (db) => Math.max(0, Math.min(100, ((db + 70) / 70) * 100));
+  function renderThreshold() { $("meterThr").style.left = dbToPct(Number($("thrRange").value)) + "%"; }
+
+  function downsample(input, inRate) {
+    const ratio = inRate / TARGET_RATE;
+    const outLen = Math.floor(input.length / ratio);
+    const out = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const start = Math.floor(i * ratio), end = Math.min(input.length, Math.floor((i + 1) * ratio));
+      let sum = 0;
+      for (let j = start; j < end; j++) sum += input[j];
+      out[i] = sum / Math.max(1, end - start);
+    }
+    return out;
+  }
+
+  function encodeWav(samples) {
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const v = new DataView(buffer);
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, "RIFF"); v.setUint32(4, 36 + samples.length * 2, true); str(8, "WAVE");
+    str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, TARGET_RATE, true); v.setUint32(28, TARGET_RATE * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, "data"); v.setUint32(40, samples.length * 2, true);
+    for (let i = 0; i < samples.length; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return buffer;
+  }
+
+  function toBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+
+  function renderPending() {
+    $("pending").textContent = hi.pending > 0 ? `文字にしています… ${hi.pending}件` : "";
+  }
+
+  function sendSegment(chunks, length) {
+    if (length / TARGET_RATE < MIN_SEG_SEC) return;
+    const merged = new Float32Array(length);
+    let off = 0;
+    for (const c of chunks) { merged.set(c, off); off += c.length; }
+    const wav = toBase64(encodeWav(merged));
+
+    hi.pending++;
+    renderPending();
+    socket.timeout(30000).emit("audio", { wav }, (err, res) => {
+      hi.pending--;
+      renderPending();
+      if (err) toast("音声認識が時間切れになりました");
+      else if (res.error) toast(res.error);
+      else handleFinalText(res.text, true);
+      if (hi.pending === 0) { hi.waiters.forEach((w) => w()); hi.waiters = []; }
+    });
+  }
+
+  // 今録っている途中の声を、すぐに区切って送る（手動ボタン用）
+  function flushSegment() {
+    if (hi.seg) { const s = hi.seg, l = hi.segLen; hi.seg = null; hi.segLen = 0; sendSegment(s, l); }
+  }
+  // 送った音声が全部文字になるまで待つ（最大 ms ミリ秒）
+  function waitTranscripts(ms) {
+    if (hi.pending === 0) return Promise.resolve();
+    return new Promise((resolve) => { hi.waiters.push(resolve); setTimeout(resolve, ms); });
+  }
+
+  function processChunk(chunk) {
+    // 音の大きさ（dB）
+    let sum = 0;
+    for (let i = 0; i < chunk.length; i++) sum += chunk[i] * chunk[i];
+    const db = 20 * Math.log10(Math.sqrt(sum / chunk.length) + 1e-9);
+    const loud = db > Number($("thrRange").value);
+    const chunkMs = (chunk.length / TARGET_RATE) * 1000;
+
+    $("meterBar").style.width = dbToPct(db) + "%";
+    $("meterBar").classList.toggle("voice", loud);
+    $("meterDb").textContent = Math.round(db) + " dB";
+
+    if (!hi.seg) {
+      hi.preroll.push(chunk);
+      hi.prerollLen += chunk.length;
+      while (hi.prerollLen - hi.preroll[0].length > PREROLL_SEC * TARGET_RATE) hi.prerollLen -= hi.preroll.shift().length;
+      hi.loudCount = loud ? hi.loudCount + 1 : 0;
+      if (hi.loudCount >= 2) { // 2回続けて大きい音 → 話し始めた
+        hi.seg = hi.preroll; hi.segLen = hi.prerollLen;
+        hi.preroll = []; hi.prerollLen = 0; hi.silenceMs = 0;
+        $("voiceState").textContent = "🎙 声を録音中";
+      }
+    } else {
+      hi.seg.push(chunk);
+      hi.segLen += chunk.length;
+      hi.silenceMs = loud ? 0 : hi.silenceMs + chunkMs;
+      if (hi.silenceMs >= END_SILENCE_MS || hi.segLen >= MAX_SEG_SEC * TARGET_RATE) {
+        flushSegment();
+        $("voiceState").textContent = "待機中";
+      }
+    }
+  }
+
+  async function startHigh() {
+    hi.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false },
+    });
+    hi.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    await hi.ctx.resume();
+    const src = hi.ctx.createMediaStreamSource(hi.stream);
+    hi.gain = hi.ctx.createGain();
+    hi.gain.gain.value = Number($("gainRange").value);
+    const limiter = hi.ctx.createDynamicsCompressor(); // 増幅しすぎて音が割れるのを防ぐ
+    limiter.threshold.value = -6; limiter.ratio.value = 12;
+    hi.proc = hi.ctx.createScriptProcessor(4096, 1, 1);
+    const mute = hi.ctx.createGain();
+    mute.gain.value = 0; // スピーカーからは鳴らさない
+    src.connect(hi.gain).connect(limiter).connect(hi.proc).connect(mute).connect(hi.ctx.destination);
+    hi.proc.onaudioprocess = (e) => processChunk(downsample(e.inputBuffer.getChannelData(0), hi.ctx.sampleRate));
+  }
+
+  function stopHigh() {
+    flushSegment();
+    if (hi.proc) hi.proc.onaudioprocess = null;
+    if (hi.stream) hi.stream.getTracks().forEach((t) => t.stop());
+    if (hi.ctx) hi.ctx.close();
+    Object.assign(hi, { ctx: null, stream: null, gain: null, proc: null, preroll: [], prerollLen: 0, seg: null, segLen: 0, loudCount: 0 });
+    $("meterBar").style.width = "0";
+    $("meterDb").textContent = "-- dB";
+    $("voiceState").textContent = "待機中";
+  }
+
+  // =====================================================================
+  // 節約モード:Chromeの音声認識（無料）
+  // =====================================================================
+  let recognition = null;
+  function startDevice() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) throw new Error("このブラウザは音声認識に対応していません（Chromeを使ってください）");
     recognition = new SR();
     recognition.lang = "ja-JP";
     recognition.continuous = true;
     recognition.interimResults = true;
-
     recognition.onresult = (e) => {
       let interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
         const text = r[0].transcript.trim();
-        if (r.isFinal) {
-          if (!text) continue;
-          socket.emit("utterance", { text });
-          lastUtterances.push(text);
-          if (lastUtterances.length > 3) lastUtterances.shift();
-          if (looksLikeQuestion(text)) {
-            socket.emit("ask", { utterance: text, image: captureBoard(), manual: false });
-          }
-        } else {
-          interim += text;
-        }
+        if (r.isFinal) handleFinalText(text, false);
+        else interim += text;
       }
-      $("live").textContent = interim ? "🎙 " + interim : "";
+      interimText = interim;
+      if (interim) $("live").textContent = "🎙 " + interim;
     };
-
-    // 音声認識はしばらくすると自動で止まるので、聞き取り中なら再開する
-    recognition.onend = () => {
-      if (listening) {
-        try { recognition.start(); } catch {}
-      }
-    };
+    recognition.onend = () => { if (listening && mode === "device") { try { recognition.start(); } catch {} } };
     recognition.onerror = (e) => {
-      if (e.error === "not-allowed") {
-        listening = false;
-        $("status").textContent = "マイクの使用が許可されていません";
-        updateUI();
-      }
+      if (e.error === "not-allowed") { toast("マイクの使用が許可されていません"); stopListening(); }
     };
-
-    listening = true;
     recognition.start();
-    $("status").textContent = "聞き取り中";
+  }
+  function stopDevice() {
+    if (recognition) { recognition.onend = null; recognition.stop(); recognition = null; }
+    interimText = "";
+  }
+
+  // ---------- 開始・停止 ----------
+  async function startListening() {
+    if (!socket || !socket.connected) return toast("サーバーにつながっていません");
+    if (!video.srcObject) await startCamera();
+    try {
+      if (mode === "high") await startHigh();
+      else startDevice();
+    } catch (e) {
+      toast(e.message || "マイクを使えません");
+      return;
+    }
+    listening = true;
+    setStatus(mode === "high" ? "聞き取り中（高感度）" : "聞き取り中（節約）");
+    try { wakeLock = await navigator.wakeLock.request("screen"); } catch {} // 画面が消えないようにする
     updateUI();
   }
 
   function stopListening() {
     listening = false;
-    if (recognition) recognition.stop();
-    $("status").textContent = "停止中";
+    stopHigh();
+    stopDevice();
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    setStatus("停止中");
     $("live").textContent = "";
     updateUI();
   }
+
+  // 画面を一度閉じて戻ってきたら、画面ロック防止をかけ直す
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState === "visible" && listening && !wakeLock) {
+      try { wakeLock = await navigator.wakeLock.request("screen"); } catch {}
+    }
+  });
 
   function updateUI() {
     $("dot").classList.toggle("on", listening);
@@ -279,19 +576,40 @@
     $("askBtn").disabled = !listening;
   }
 
-  $("startBtn").onclick = async () => {
-    if (!socket || !socket.connected) return;
-    if (listening) return stopListening();
-    if (!video.srcObject) await startCamera();
-    startListening();
-  };
+  $("startBtn").onclick = () => (listening ? stopListening() : startListening());
 
-  // 自動判定で拾えなかったときの手動ボタン
-  $("askBtn").onclick = () => {
-    const utterance = lastUtterances.join(" ");
-    if (!utterance) return;
-    socket.emit("ask", { utterance, image: captureBoard(), manual: true });
-  };
+  // ---------- 「答えを見る」ボタン ----------
+  function setAsking(on, label) {
+    asking = on;
+    $("askBtn").classList.toggle("busy", on);
+    $("askLabel").textContent = label || (on ? "考え中…" : "答えを見る");
+  }
+
+  async function askNow() {
+    if (!listening) return toast("先に「聞き取り開始」を押してください");
+    if (asking) return toast("いま考え中です。少し待ってください");
+    if (navigator.vibrate) navigator.vibrate(30); // 押せたことが手で分かるように
+    setAsking(true, "聞き取った言葉を確定中…");
+
+    // 録音途中の声や、まだ確定していない言葉も取りこぼさない
+    if (mode === "high") { flushSegment(); await waitTranscripts(8000); }
+    const parts = [...lastUtterances];
+    if (mode === "device" && interimText) parts.push(interimText);
+    const utterance = parts.join(" ").trim() ||
+      "（先生の発言は聞き取れませんでした）黒板と教科書の内容から、先生がいま生徒に聞いていそうな質問を考えて答えてください。";
+
+    setAsking(true, "考え中…");
+    socket.timeout(45000).emit("ask", { utterance, image: captureBoard(), manual: true }, (err, res) => {
+      setAsking(false);
+      if (err) toast("時間切れになりました。もう一度押してください");
+      else if (res && res.error) toast("エラー: " + res.error);
+    });
+  }
+
+  // touchstartで反応させて、スクロール中の誤判定やタップの遅れを減らす
+  let touched = false;
+  $("askBtn").addEventListener("touchstart", (e) => { if ($("askBtn").disabled) return; e.preventDefault(); touched = true; askNow(); }, { passive: false });
+  $("askBtn").addEventListener("click", () => { if (touched) { touched = false; return; } askNow(); });
 
   $("clearBtn").onclick = () => {
     if (socket) socket.emit("clear");
@@ -301,15 +619,11 @@
   };
 
   // ---------- 教科書 ----------
-  // 書き起こした文章だけをこのスマホに保存する（写真そのものは保存しない）
-  let textbookPages = loadTextbook();
+  let textbookPages = (() => { try { return JSON.parse(load("classAssistTextbook", "[]")); } catch { return []; } })();
 
-  function loadTextbook() {
-    try { return JSON.parse(localStorage.getItem("classAssistTextbook") || "[]"); } catch { return []; }
-  }
-  function saveTextbook() {
-    try { localStorage.setItem("classAssistTextbook", JSON.stringify(textbookPages)); } catch {}
-    if (socket && socket.connected) socket.emit("setTextbook", { pages: textbookPages });
+  function saveTextbook(sync) {
+    save("classAssistTextbook", JSON.stringify(textbookPages));
+    if (sync && socket && socket.connected) socket.emit("setTextbook", { pages: textbookPages });
     renderTextbook();
   }
 
@@ -321,22 +635,15 @@
       const li = document.createElement("li");
       const span = document.createElement("span");
       span.textContent = text.split("\n").find((l) => l.trim()) || "（空のページ）";
-      span.title = text;
-      span.onclick = () => alertText(text);
+      span.onclick = () => { $("tbStatus").textContent = text.slice(0, 300) + (text.length > 300 ? "…" : ""); };
       const del = document.createElement("button");
       del.textContent = "削除";
-      del.onclick = () => { textbookPages.splice(i, 1); saveTextbook(); };
+      del.onclick = () => { textbookPages.splice(i, 1); saveTextbook(true); };
       li.append(span, del);
       list.append(li);
     });
   }
 
-  // 書き起こし結果を確認できるように、タップすると中身を表示する
-  function alertText(text) {
-    $("tbStatus").textContent = text.slice(0, 300) + (text.length > 300 ? "…" : "");
-  }
-
-  // 写真を送れる大きさ（長い辺1600px）のJPEGにする
   function fileToJpeg(file) {
     return new Promise((resolve, reject) => {
       const img = new Image();
@@ -358,24 +665,17 @@
   $("tbFile").onchange = async (e) => {
     const files = [...e.target.files];
     e.target.value = "";
-    if (!socket || !socket.connected) {
-      $("tbStatus").textContent = "先に合言葉を入れて接続してください";
-      return;
-    }
+    if (!socket || !socket.connected) { $("tbStatus").textContent = "先に合言葉を入れて接続してください"; return; }
     for (let i = 0; i < files.length; i++) {
       $("tbStatus").textContent = `教科書を読み取り中…（${i + 1}/${files.length}）`;
       try {
         const image = await fileToJpeg(files[i]);
         const res = await new Promise((resolve) =>
-          socket.timeout(60000).emit("textbookPhoto", { image }, (err, r) =>
-            resolve(err ? { error: "時間切れです" } : r)
-          )
+          socket.timeout(60000).emit("textbookPhoto", { image }, (err, r) => resolve(err ? { error: "時間切れです" } : r))
         );
         if (res.error) throw new Error(res.error);
         textbookPages.push(res.text);
-        // サーバーはすでにこのページを追加済みなので、保存だけ行う
-        try { localStorage.setItem("classAssistTextbook", JSON.stringify(textbookPages)); } catch {}
-        renderTextbook();
+        saveTextbook(false); // サーバーは追加済み
       } catch (err) {
         $("tbStatus").textContent = "読み取りに失敗: " + err.message;
         return;
@@ -386,14 +686,15 @@
 
   $("tbClearBtn").onclick = () => {
     textbookPages = [];
-    saveTextbook();
+    saveTextbook(true);
     $("tbStatus").textContent = "教科書を消しました。";
   };
 
   renderTextbook();
 
   // ---------- 答えの表示 ----------
-  function showAnswer({ question, answer, confidence, time }) {
+  function showAnswer({ question, answer, confidence }) {
+    const time = nowTime();
     const cur = $("current");
     cur.innerHTML = "";
     const q = document.createElement("div");
@@ -406,6 +707,7 @@
     meta.className = "meta";
     meta.innerHTML = `${time}　自信: <span class="conf-${confidence}">${confidence}</span>`;
     cur.append(q, a, meta);
+    window.scrollTo({ top: 0, behavior: "smooth" }); // 答えが見える位置に戻る
 
     const li = document.createElement("li");
     const lq = document.createElement("div");
@@ -416,7 +718,7 @@
     li.append(lq, la);
     $("history").prepend(li);
 
-    if (navigator.vibrate) navigator.vibrate(150); // 答えが出たらブルッと知らせる
+    if (navigator.vibrate) navigator.vibrate(150);
   }
 })();
 </script>
