@@ -63,6 +63,26 @@
   }
   #history li .q { color: var(--sub); font-size: 12px; }
 
+  #textbook {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px; display: flex; flex-direction: column; gap: 10px;
+  }
+  #textbook h2 { font-size: 14px; margin: 0; display: flex; justify-content: space-between; }
+  #textbook h2 span { color: var(--sub); font-weight: 400; }
+  #tbFile { display: none; }
+  label.btn {
+    display: block; text-align: center; padding: 12px; font-size: 15px; font-weight: 600;
+    border: 1px solid var(--accent); border-radius: 12px; color: var(--accent);
+  }
+  #tbList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  #tbList li {
+    display: flex; align-items: center; gap: 8px; font-size: 13px;
+    background: var(--bg); border-radius: 8px; padding: 8px 10px;
+  }
+  #tbList li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #tbList li button { flex: 0; padding: 4px 10px; font-size: 12px; border-radius: 8px; }
+  #tbStatus { font-size: 12px; color: var(--sub); min-height: 1em; }
+
   #login {
     position: fixed; inset: 0; background: var(--bg);
     display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 30px;
@@ -107,8 +127,17 @@
     <small>カメラは黒板だけに向けてください。<br>写真は答えを作るときだけ送り、保存しません。</small>
   </div>
 
+  <section id="textbook">
+    <h2>教科書 <span id="tbCount">0ページ</span></h2>
+    <label class="btn" for="tbFile">📖 教科書を撮る</label>
+    <input id="tbFile" type="file" accept="image/*" capture="environment" multiple>
+    <div id="tbStatus">今日の授業で使うページを撮っておくと、答えの参考にします。</div>
+    <ul id="tbList"></ul>
+  </section>
+
   <div class="row">
-    <button id="clearBtn">履歴を消す</button>
+    <button id="clearBtn">質問の履歴を消す</button>
+    <button id="tbClearBtn">教科書を全部消す</button>
   </div>
 
   <ul id="history"></ul>
@@ -136,6 +165,7 @@
     socket.on("connect", () => {
       savePassword(pw);
       $("login").style.display = "none";
+      socket.emit("setTextbook", { pages: textbookPages }); // 保存してある教科書をサーバーに渡す
     });
     socket.on("connect_error", (err) => {
       $("loginErr").textContent = err.message || "接続できませんでした";
@@ -269,6 +299,98 @@
     $("history").innerHTML = "";
     $("current").innerHTML = '<div class="q">先生の質問がここに出ます</div><div class="a">—</div>';
   };
+
+  // ---------- 教科書 ----------
+  // 書き起こした文章だけをこのスマホに保存する（写真そのものは保存しない）
+  let textbookPages = loadTextbook();
+
+  function loadTextbook() {
+    try { return JSON.parse(localStorage.getItem("classAssistTextbook") || "[]"); } catch { return []; }
+  }
+  function saveTextbook() {
+    try { localStorage.setItem("classAssistTextbook", JSON.stringify(textbookPages)); } catch {}
+    if (socket && socket.connected) socket.emit("setTextbook", { pages: textbookPages });
+    renderTextbook();
+  }
+
+  function renderTextbook() {
+    $("tbCount").textContent = textbookPages.length + "ページ";
+    const list = $("tbList");
+    list.innerHTML = "";
+    textbookPages.forEach((text, i) => {
+      const li = document.createElement("li");
+      const span = document.createElement("span");
+      span.textContent = text.split("\n").find((l) => l.trim()) || "（空のページ）";
+      span.title = text;
+      span.onclick = () => alertText(text);
+      const del = document.createElement("button");
+      del.textContent = "削除";
+      del.onclick = () => { textbookPages.splice(i, 1); saveTextbook(); };
+      li.append(span, del);
+      list.append(li);
+    });
+  }
+
+  // 書き起こし結果を確認できるように、タップすると中身を表示する
+  function alertText(text) {
+    $("tbStatus").textContent = text.slice(0, 300) + (text.length > 300 ? "…" : "");
+  }
+
+  // 写真を送れる大きさ（長い辺1600px）のJPEGにする
+  function fileToJpeg(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/jpeg", 0.85).split(",")[1]);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("写真を読み込めません")); };
+      img.src = url;
+    });
+  }
+
+  $("tbFile").onchange = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = "";
+    if (!socket || !socket.connected) {
+      $("tbStatus").textContent = "先に合言葉を入れて接続してください";
+      return;
+    }
+    for (let i = 0; i < files.length; i++) {
+      $("tbStatus").textContent = `教科書を読み取り中…（${i + 1}/${files.length}）`;
+      try {
+        const image = await fileToJpeg(files[i]);
+        const res = await new Promise((resolve) =>
+          socket.timeout(60000).emit("textbookPhoto", { image }, (err, r) =>
+            resolve(err ? { error: "時間切れです" } : r)
+          )
+        );
+        if (res.error) throw new Error(res.error);
+        textbookPages.push(res.text);
+        // サーバーはすでにこのページを追加済みなので、保存だけ行う
+        try { localStorage.setItem("classAssistTextbook", JSON.stringify(textbookPages)); } catch {}
+        renderTextbook();
+      } catch (err) {
+        $("tbStatus").textContent = "読み取りに失敗: " + err.message;
+        return;
+      }
+    }
+    $("tbStatus").textContent = "読み取り完了。ページ名をタップすると中身を確認できます。";
+  };
+
+  $("tbClearBtn").onclick = () => {
+    textbookPages = [];
+    saveTextbook();
+    $("tbStatus").textContent = "教科書を消しました。";
+  };
+
+  renderTextbook();
 
   // ---------- 答えの表示 ----------
   function showAnswer({ question, answer, confidence, time }) {
