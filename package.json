@@ -1,7 +1,7 @@
 {
-  "name": "destroy-or-avoid",
-  "version": "7.0.0",
-  "description": "Destroy or Avoid - online realtime action social-deduction game (fixed spaceship map + ghost carry + task direction markers edition)",
+  "name": "class-assist",
+  "version": "1.0.0",
+  "description": "授業補助ガジェット（試作版）: 先生の質問を聞き取り、黒板の写真と一緒にAIで答えを表示する",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
