@@ -362,14 +362,15 @@
     renderThreshold();
     save("classAssistThr", e.target.value);
   };
+  // メーターは -70dB〜0dB を 0〜100% で表示
+  const dbToPct = (db) => Math.max(0, Math.min(100, ((db + 70) / 70) * 100));
+  function renderThreshold() { $("meterThr").style.left = dbToPct(Number($("thrRange").value)) + "%"; }
+
+  // 保存してある設定を読み込む（dbToPct を定義したあとで呼ぶこと）
   $("gainRange").value = load("classAssistGain", "4");
   $("thrRange").value = load("classAssistThr", "-42");
   $("gainRange").oninput({ target: $("gainRange") });
   $("thrRange").oninput({ target: $("thrRange") });
-
-  // メーターは -70dB〜0dB を 0〜100% で表示
-  const dbToPct = (db) => Math.max(0, Math.min(100, ((db + 70) / 70) * 100));
-  function renderThreshold() { $("meterThr").style.left = dbToPct(Number($("thrRange").value)) + "%"; }
 
   function downsample(input, inRate) {
     const ratio = inRate / TARGET_RATE;
@@ -608,7 +609,7 @@
 
   // touchstartで反応させて、スクロール中の誤判定やタップの遅れを減らす
   let touched = false;
-  $("askBtn").addEventListener("touchstart", (e) => { if ($("askBtn").disabled) return; e.preventDefault(); touched = true; askNow(); }, { passive: false });
+  $("askBtn").addEventListener("touchstart", (e) => { if ($("askBtn").disabled) return; e.preventDefault(); touched = true; setTimeout(() => (touched = false), 800); askNow(); }, { passive: false });
   $("askBtn").addEventListener("click", () => { if (touched) { touched = false; return; } askNow(); });
 
   $("clearBtn").onclick = () => {
@@ -694,6 +695,7 @@
 
   // ---------- 答えの表示 ----------
   function showAnswer({ question, answer, confidence }) {
+    if (!["高", "中", "低"].includes(confidence)) confidence = "低";
     const time = nowTime();
     const cur = $("current");
     cur.innerHTML = "";
